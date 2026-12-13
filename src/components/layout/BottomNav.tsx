@@ -2,8 +2,8 @@ import { NavLink } from 'react-router-dom';
 
 const navigationItems = [
   { to: '/', label: 'Home', end: true },
-  { to: '/demo/standalone', label: 'Standalone' },
-  { to: '/demo/standalone-no-action', label: 'No Action' },
+  { to: '/demo/standalone', label: 'Standalone', end: false },
+  { to: '/demo/standalone-no-action', label: 'No Action', end: false },
 ];
 
 export default function BottomNav() {
