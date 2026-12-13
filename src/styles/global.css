@@ -57,7 +57,7 @@ a {
   flex: 0 0 auto;
   align-items: center;
   min-height: 68px;
-  padding: 12px 20px;
+  padding: max(12px, env(safe-area-inset-top)) 20px 12px;
   border-bottom: 1px solid #e7eaf0;
   background: #fff;
 }
