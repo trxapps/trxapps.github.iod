@@ -48,11 +48,11 @@ export default function Root() {
   return <>
     {screen.type === 'app' ? (
       <AppShell page={screen.page} onNavigate={navigate}>
-        {(() => { const Page = appPages[screen.page]; return <Page /> })()}
+        {CurrentAppPage && <CurrentAppPage />}
       </AppShell>
     ) : (
       <Standalone title={standaloneTitles[screen.page]} onBack={() => navigate('home')}>
-        {(() => { const Page = standalonePages[screen.page]; return <Page /> })()}
+        {CurrentStandalonePage && <CurrentStandalonePage />}
       </Standalone>
     )}
     <Overlay state={overlay} onClose={closeOverlay} />
