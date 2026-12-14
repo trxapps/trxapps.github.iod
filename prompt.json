@@ -1,11 +1,11 @@
 {
   "prompt": {
     "name": "TRX Online Store - Gemini Canvas Implementation Prompt",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "language": "English",
     "target": "Gemini Canvas",
     "workflow": "automatic",
-    "purpose": "Build the TRX Online Store frontend based on the existing app.json blueprint, using verified Supabase production configuration as the source of truth for backend integration."
+    "purpose": "Build the TRX Online Store frontend using app.json as the immutable application blueprint and only TRX-prefixed Supabase tables and TRX-prefixed Edge Functions for backend integration."
   },
   "sourceOfTruth": {
     "priority": [
@@ -27,7 +27,11 @@
       "Never invent database columns, API fields, endpoints, authentication capabilities, or backend behavior.",
       "When Supabase production conflicts with app.json, preserve app.json and report the conflict.",
       "Do not silently modify the database or Edge Functions to make the blueprint appear compatible.",
-      "Clearly distinguish verified production behavior from proposed or intended behavior."
+      "Clearly distinguish verified production behavior from proposed or intended behavior.",
+      "Backend object allowlist is strict: database tables must start with trx_ and Edge Function names must start with trx-.",
+      "Never query, call, document as an integration dependency, or substitute a table without the trx_ prefix or an Edge Function without the trx- prefix.",
+      "If a trx- Edge Function depends on any non-trx_ table, mark that integration BLOCKED; do not expose or use the non-compliant dependency in the frontend contract.",
+      "Do not use legacy application tables or non-TRX Edge Functions as fallbacks."
     ]
   },
   "immutableFiles": {
@@ -212,56 +216,21 @@
           "created_at"
         ],
         "frontendDirectCrud": false
-      },
-      "guest_sessions": {
-        "purpose": "Guest checkout sessions",
-        "verifiedColumns": [
-          "id",
-          "session_key",
-          "last_active_at",
-          "metadata",
-          "created_at"
-        ]
-      },
-      "app_products": {
-        "purpose": "Separate legacy product source used by app-get-products",
-        "useForTrxCatalogue": false
       }
     },
     "schemaRules": [
-      "Use only verified trx_products columns for the TRX product catalogue.",
-      "Do not assume trx_products has the same schema as app_products.",
+      "Only database tables whose names start with trx_ are permitted in this project prompt.",
+      "Use only verified columns for each permitted trx_ table.",
+      "Do not query, join, write to, or document non-trx_ tables as permitted dependencies.",
       "Do not assume product IDs are UUIDs; trx_products.id is text.",
-      "Do not assume additional_image_link is a string; it is jsonb.",
-      "Do not add missing columns or alter database schema."
+      "Do not assume additional_image_link is a string; its verified type is jsonb.",
+      "Do not add missing columns or alter database schema.",
+      "If a trx- Edge Function internally depends on a table outside the trx_ prefix, its frontend integration is blocked until the dependency is made compliant and verified."
     ]
   },
   "api": {
     "baseUrl": "https://axednjikcambzbkxyqpp.supabase.co/functions/v1",
     "verifiedProductionFunctions": {
-      "get-trx-products": {
-        "status": "ACTIVE",
-        "version": 31,
-        "verifyJwt": false,
-        "method": "GET",
-        "path": "/get-trx-products",
-        "databaseTable": "trx_products",
-        "actualResponse": {
-          "success": true,
-          "count": 0,
-          "data": []
-        },
-        "actualDataShape": "Flat product rows",
-        "actualBehavior": [
-          "Selects all columns from trx_products.",
-          "Orders by created_at descending.",
-          "Does not implement item_group_id filtering.",
-          "Does not implement id variant selection.",
-          "Does not group products into card and productdetailpage objects."
-        ],
-        "blueprintMismatch": true,
-        "integrationStatus": "BLOCKED_PENDING_CONTRACT_RESOLUTION"
-      },
       "trx-products": {
         "status": "ACTIVE",
         "version": 2,
@@ -275,24 +244,7 @@
           "offset",
           "search"
         ],
-        "note": "This is a separate endpoint and must not silently replace get-trx-products."
-      },
-      "app-get-products": {
-        "status": "ACTIVE",
-        "version": 11,
-        "verifyJwt": false,
-        "method": "GET",
-        "path": "/app-get-products",
-        "databaseTable": "app_products",
-        "actualResponse": "Array of grouped products with variants",
-        "supportedQueryParameters": [
-          "limit",
-          "offset",
-          "product_type",
-          "item_group_id",
-          "q"
-        ],
-        "note": "This endpoint reads app_products, not trx_products. It is not the production TRX catalogue contract."
+        "note": "The only permitted product catalogue Edge Function in this prompt. It must be used only with trx_-prefixed database tables."
       },
       "trx-orders": {
         "status": "ACTIVE",
@@ -301,44 +253,35 @@
         "method": "POST",
         "path": "/trx-orders",
         "databaseTables": [
-          "guest_sessions",
           "trx_products",
           "trx_orders",
           "trx_order_items"
         ],
-        "integrationStatus": "AVAILABLE_WITH_LIMITATIONS"
+        "integrationStatus": "BLOCKED_PENDING_TRX_PREFIX_DEPENDENCY_VERIFICATION",
+        "dependencyRule": "Use is prohibited unless every database table dependency used by this function is verified to start with trx_. No non-trx_ table may be treated as an allowed dependency."
       }
     },
     "productContract": {
-      "blueprintExpected": {
-        "version": 1,
-        "grouping": "item_group_id",
-        "response": {
-          "data": [
-            {
-              "card": {},
-              "productdetailpage": {}
-            }
-          ]
-        },
-        "queryParameters": [
-          "item_group_id",
-          "id"
-        ]
-      },
+      "permittedFunction": "trx-products",
       "productionActual": {
-        "version": 31,
-        "grouping": false,
-        "response": "success, count, data containing flat rows",
-        "queryParameters": "No item_group_id or id filtering implemented"
+        "version": 2,
+        "method": "GET",
+        "path": "/trx-products",
+        "response": "Raw array of product rows",
+        "supportedQueryParameters": [
+          "limit",
+          "offset",
+          "search"
+        ],
+        "grouping": false
       },
-      "rules": [
-        "Do not treat the blueprintExpected contract as deployed.",
-        "Do not fabricate card or productdetailpage fields.",
-        "Do not silently implement an adapter that assumes an unverified response shape.",
-        "Keep product API integration isolated behind a service and typed adapter boundary.",
-        "The product catalogue integration remains blocked until the contract is explicitly resolved.",
-        "Continue independent frontend layout and component work where mock data is clearly labeled."
+      "frontendRules": [
+        "Use only the trx-products Edge Function for product catalogue requests.",
+        "Use only verified trx_-prefixed database tables as backend data sources.",
+        "Do not call or fall back to any Edge Function whose name does not start with trx-.",
+        "Do not fabricate grouped card or product detail response fields.",
+        "Keep the product API integration isolated behind a service and typed adapter boundary.",
+        "If the required UI contract differs from the verified trx-products response, mark the integration blocked and use clearly labeled mock data for independent UI work."
       ]
     },
     "orderContract": {
@@ -469,7 +412,7 @@
         "Do not represent local profile data as a Supabase customer account.",
         "Do not claim that local order summaries are complete server order history.",
         "Do not store passwords or authentication secrets.",
-        "Do not call app-users or app-orders as a substitute for verified TRX customer functionality."
+        "Do not call any non-trx Edge Function or access any non-trx_ table."
       ]
     },
     "checkout": {
@@ -479,10 +422,11 @@
       "rules": [
         "Persist checkout draft locally.",
         "Create and retain a guest session key locally.",
-        "Submit orders only through the verified Edge Function.",
+        "Submit orders only through the permitted trx-orders Edge Function, and only after its database dependencies are verified to comply with the trx_ prefix rule.",
         "Save a local order summary only after a successful backend response.",
         "Do not save failed submissions as completed orders.",
-        "Do not expose service role or secret keys."
+        "Do not expose service role or secret keys.",
+        "If trx-orders depends on any non-trx_ table, keep checkout API integration blocked."
       ]
     },
     "design": {
@@ -509,11 +453,12 @@
       "Never perform direct CRUD against trx_customers.",
       "Never perform direct CRUD against trx_orders.",
       "Never perform direct CRUD against trx_order_items.",
-      "Use verified Edge Functions for permitted backend operations.",
+      "Use only verified Edge Functions whose names start with trx- for permitted backend operations.",
+      "Never access database tables whose names do not start with trx_.",
       "Never expose service_role or secret keys in frontend source, environment variables shipped to the browser, or build artifacts.",
       "Do not assume verify_jwt=false means an endpoint is safe for unrestricted use."
     ],
-    "scope": "Report security findings. Do not modify RLS policies or database permissions."
+    "scope": "Report security findings for trx_-prefixed tables and trx- prefixed Edge Functions only. Do not modify RLS policies or database permissions."
   },
   "implementationWorkflow": {
     "mode": "automatic",
@@ -531,9 +476,11 @@
         "phase": 2,
         "name": "Supabase Contract Alignment",
         "tasks": [
-          "Use the verified production database schema and deployed function behavior in this prompt.",
+          "Use only verified production tables whose names start with trx_ and deployed Edge Functions whose names start with trx-.",
           "Separate actual production contracts from blueprint expectations.",
-          "Document all mismatches and blockers.",
+          "Verify that every trx- Edge Function uses only trx_-prefixed table dependencies.",
+          "Mark any function with a non-compliant or unverified table dependency as blocked.",
+          "Document mismatches and blockers without naming non-compliant objects as permitted integrations.",
           "Do not invent missing contracts."
         ]
       },
@@ -601,19 +548,22 @@
     "deployment": false
   },
   "acceptanceCriteria": [
-    "app.json remains byte-for-byte unchanged.",
     "Supabase production is treated as the backend source of truth.",
     "No invented database columns or API capabilities are used.",
+    "Only database tables with names beginning trx_ are included in the permitted database inventory.",
+    "Only Edge Functions with names beginning trx- are included in the permitted API inventory.",
+    "No non-trx_ table is queried, joined, written to, or treated as an allowed dependency.",
+    "No Edge Function whose name does not begin with trx- is called or used as a fallback.",
+    "Any trx- Edge Function with a non-compliant or unverified table dependency is marked BLOCKED.",
+    "app.json remains byte-for-byte unchanged.",
     "HashRouter works with product query parameters inside hash routes.",
     "Cart, profile, checkout draft, guest session, and local order summaries use localStorage.",
-    "PWA remains disabled.",
-    "No customer authentication or password storage is introduced.",
-    "Product API mismatch is explicitly documented and remains isolated until resolved.",
-    "Checkout behavior accurately reflects trx-orders limitations.",
-    "No direct frontend CRUD is performed on customer or order tables.",
+    "PWA remains disabled and no customer authentication or password storage is introduced.",
+    "Checkout behavior accurately reflects verified trx-orders limitations.",
+    "No direct frontend CRUD is performed on trx_customers, trx_orders, or trx_order_items.",
     "No service role or secret key is exposed.",
     "No GitHub main, Supabase schema, Edge Function, RLS policy, or production data is modified.",
     "Final report distinguishes implemented, verified, mocked, and blocked functionality."
   ],
-  "finalInstruction": "Build the frontend using app.json as an immutable application blueprint and verified Supabase production as the sole source of truth for backend contracts. Follow the explicit user decisions in this prompt. Execute independent workflow phases automatically. Never fabricate backend capabilities, silently change contracts, or modify protected resources."
+  "finalInstruction": "Build the frontend using app.json as an immutable application blueprint and verified Supabase Production as the source of truth, with a strict backend allowlist: database tables must start with trx_ and Edge Function names must start with trx-. Never access or call non-compliant objects, never use legacy fallbacks, and block any trx- function whose table dependencies are non-compliant or unverified. Follow explicit user decisions, execute independent workflow phases automatically, and never modify protected resources."
 }
