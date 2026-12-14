@@ -2,7 +2,7 @@
   "database": {
     "name": "trx",
     "description": "TRX Online Store Database",
-    "schema_version": "1.0.0",
+    "schema_version": "1.1.0",
     "engine": "PostgreSQL",
     "naming_convention": {
       "table_prefix": "trx_",
@@ -14,13 +14,25 @@
       ],
       "timestamp_type": "timestamptz",
       "timestamp_timezone": "UTC",
-      "updated_at_behavior": "Set updated_at to the current timestamp on every row update."
+      "updated_at_behavior": "Set updated_at to the current timestamp on every row update.",
+      "primary_key_type_exceptions": {
+        "trx_products": {
+          "column": "id",
+          "type": "text",
+          "generation": "trigger:trx_generate_product_id"
+        }
+      }
     },
     "conventions": {
       "monetary_type": "numeric(12,2)",
       "monetary_currency": "ISO 4217 currency code stored separately",
       "text_encoding": "UTF-8",
-      "id_generation": "gen_random_uuid()",
+      "id_generation": {
+        "default": "gen_random_uuid()",
+        "exceptions": {
+          "trx_products": "BEFORE INSERT trigger trg_trx_products_generate_id calls trx_generate_product_id()"
+        }
+      },
       "backend_authoritative_fields": [
         "subtotal",
         "shipping_cost",
@@ -34,28 +46,22 @@
     "tables": [
       {
         "name": "trx_products",
-        "description": "Katalog produk dan varian produk",
+        "description": "Katalog produk dan varian produk; definisi kolom, constraint, index, RLS, dan trigger mengikuti struktur aktual Supabase Production.",
         "primary_key": {
           "column": "id",
-          "type": "uuid",
-          "default": "gen_random_uuid()"
+          "type": "text",
+          "generated_by": "trg_trx_products_generate_id"
         },
         "columns": [
           {
             "name": "id",
-            "type": "uuid",
+            "type": "text",
             "nullable": false,
             "primary_key": true,
-            "default": "gen_random_uuid()"
+            "generated_by": "BEFORE INSERT trigger trg_trx_products_generate_id"
           },
           {
             "name": "item_group_id",
-            "type": "text",
-            "nullable": true,
-            "description": "Identifier untuk mengelompokkan varian produk."
-          },
-          {
-            "name": "product_type",
             "type": "text",
             "nullable": true
           },
@@ -65,59 +71,34 @@
             "nullable": false
           },
           {
-            "name": "color",
-            "type": "text",
-            "nullable": true
-          },
-          {
-            "name": "image_link",
-            "type": "text",
-            "nullable": true
-          },
-          {
-            "name": "size",
-            "type": "text",
-            "nullable": true
-          },
-          {
-            "name": "price",
-            "type": "numeric(12,2)",
-            "nullable": false
-          },
-          {
             "name": "description",
             "type": "text",
             "nullable": true
           },
           {
-            "name": "brand",
+            "name": "availability",
             "type": "text",
+            "nullable": false,
+            "default": "'in stock'::text"
+          },
+          {
+            "name": "condition",
+            "type": "text",
+            "nullable": false,
+            "default": "'new'::text"
+          },
+          {
+            "name": "price",
+            "type": "numeric",
             "nullable": true
           },
           {
-            "name": "currency",
-            "type": "varchar(3)",
-            "nullable": false,
-            "description": "Kode mata uang ISO 4217."
-          },
-          {
             "name": "sale_price",
-            "type": "numeric(12,2)",
+            "type": "numeric",
             "nullable": true
           },
           {
             "name": "sale_price_effective_date",
-            "type": "text",
-            "nullable": true,
-            "description": "Rentang tanggal promo dari feed sumber; dipertahankan sebagai teks."
-          },
-          {
-            "name": "availability",
-            "type": "text",
-            "nullable": true
-          },
-          {
-            "name": "condition",
             "type": "text",
             "nullable": true
           },
@@ -127,18 +108,34 @@
             "nullable": true
           },
           {
-            "name": "additional_image_links",
-            "type": "text[]",
-            "nullable": false,
-            "default": "'{}'"
-          },
-          {
-            "name": "mpn",
+            "name": "image_link",
             "type": "text",
             "nullable": true
           },
           {
-            "name": "gtin",
+            "name": "additional_image_link",
+            "type": "jsonb",
+            "nullable": false,
+            "default": "'[]'::jsonb",
+            "description": "Array JSONB; dibatasi dengan jsonb_typeof(...)= 'array'."
+          },
+          {
+            "name": "brand",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "color",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "size",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "product_type",
             "type": "text",
             "nullable": true
           },
@@ -148,20 +145,49 @@
             "nullable": true
           },
           {
+            "name": "fb_product_category",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "gtin",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "mpn",
+            "type": "text",
+            "nullable": true
+          },
+          {
             "name": "custom_label_0",
             "type": "text",
             "nullable": true
           },
           {
-            "name": "custom_number_0",
-            "type": "numeric(12,2)",
+            "name": "custom_label_1",
+            "type": "text",
             "nullable": true
           },
           {
-            "name": "custom_data",
-            "type": "jsonb",
-            "nullable": false,
-            "default": "'{}'::jsonb"
+            "name": "custom_label_2",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "custom_label_3",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "custom_label_4",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "quantity_to_sell_on_facebook",
+            "type": "integer",
+            "nullable": true
           },
           {
             "name": "created_at",
@@ -183,45 +209,46 @@
         ],
         "constraints": [
           {
-            "name": "trx_products_price_nonnegative",
+            "name": "trx_products_additional_image_link_check",
             "type": "check",
-            "expression": "price >= 0"
+            "expression": "jsonb_typeof(additional_image_link) = 'array'"
           },
           {
-            "name": "trx_products_sale_price_nonnegative",
+            "name": "trx_products_availability_check",
             "type": "check",
-            "expression": "sale_price IS NULL OR sale_price >= 0"
+            "expression": "availability IN ('in stock','out of stock','preorder','available for order','discontinued')"
           },
           {
-            "name": "trx_products_sale_price_not_above_price",
+            "name": "trx_products_condition_check",
             "type": "check",
-            "expression": "sale_price IS NULL OR sale_price <= price"
+            "expression": "condition IN ('new','refurbished','used')"
           },
           {
-            "name": "trx_products_title_nonempty",
+            "name": "trx_products_id_format_check",
             "type": "check",
-            "expression": "length(trim(title)) > 0"
+            "expression": "id ~ '^[a-h0-9]{8}$'"
           },
           {
-            "name": "trx_products_currency_format",
+            "name": "trx_products_pkey",
+            "type": "primary_key",
+            "columns": [
+              "id"
+            ]
+          },
+          {
+            "name": "trx_products_quantity_to_sell_on_facebook_check",
             "type": "check",
-            "expression": "currency ~ '^[A-Z]{3}$'"
+            "expression": "quantity_to_sell_on_facebook IS NULL OR quantity_to_sell_on_facebook >= 0"
           }
         ],
         "indexes": [
           {
-            "name": "trx_products_item_group_id_idx",
+            "name": "trx_products_pkey",
             "columns": [
-              "item_group_id"
+              "id"
             ],
-            "method": "btree"
-          },
-          {
-            "name": "trx_products_product_type_idx",
-            "columns": [
-              "product_type"
-            ],
-            "method": "btree"
+            "method": "btree",
+            "unique": true
           },
           {
             "name": "trx_products_availability_idx",
@@ -235,32 +262,36 @@
           {
             "type": "one_to_many",
             "referenced_by": "trx_order_items",
-            "foreign_key": "product_id"
+            "foreign_key": "product_id",
+            "referenced_column": "id",
+            "foreign_key_type": "text"
           }
         ],
         "rls": {
           "enabled": true,
           "policies": [
             {
-              "name": "trx_products_public_read",
-              "command": "SELECT",
+              "name": "trx_products_public_crud",
+              "command": "ALL",
               "roles": [
                 "anon",
                 "authenticated"
               ],
-              "using": "true"
-            },
-            {
-              "name": "trx_products_backend_write",
-              "command": "ALL",
-              "roles": [
-                "service_role"
-              ],
               "using": "true",
               "with_check": "true"
             }
-          ]
-        }
+          ],
+          "access_note": "Mencatat kondisi aktual Production. Policy public CRUD dipertahankan sebagai dokumentasi; perubahan akses memerlukan review keamanan terpisah."
+        },
+        "triggers": [
+          {
+            "name": "trg_trx_products_generate_id",
+            "timing": "BEFORE INSERT",
+            "event": "INSERT",
+            "function": "trx_generate_product_id()",
+            "purpose": "Menghasilkan ID produk TEXT sesuai format yang divalidasi oleh trx_products_id_format_check."
+          }
+        ]
       },
       {
         "name": "trx_customers",
@@ -680,8 +711,9 @@
           },
           {
             "name": "product_id",
-            "type": "uuid",
-            "nullable": true
+            "type": "text",
+            "nullable": true,
+            "description": "Mengacu ke public.trx_products.id yang bertipe TEXT di Supabase Production."
           },
           {
             "name": "product_name",
@@ -774,7 +806,8 @@
             "column": "product_id",
             "references": {
               "table": "trx_products",
-              "column": "id"
+              "column": "id",
+              "type": "text"
             },
             "on_delete": "SET NULL",
             "on_update": "CASCADE"
@@ -811,7 +844,8 @@
             "foreign_key": "product_id",
             "referenced_column": "id",
             "nullable": true,
-            "on_delete": "SET NULL"
+            "on_delete": "SET NULL",
+            "referenced_type": "text"
           }
         ],
         "rls": {
@@ -856,7 +890,7 @@
     ],
     "database_rules": {
       "all_tables_must_use_prefix": "trx_",
-      "all_primary_keys_must_be_uuid": true,
+      "all_primary_keys_must_be_uuid": false,
       "all_foreign_keys_must_reference_primary_keys": true,
       "all_timestamps_use_timestamptz_utc": true,
       "updated_at_must_change_on_update": true,
@@ -875,7 +909,12 @@
       "service_role": "backend_only_never_expose_service_role_key_to_client",
       "transactions": "Create order header and all order items in one database transaction.",
       "delete_policy": "Do not physically delete historical orders; product references may be nulled while item snapshots remain.",
-      "migrations": "Apply schema changes through reviewed SQL migrations; this JSON is the schema specification, not an executed migration."
+      "migrations": "Apply schema changes through reviewed SQL migrations; this JSON is the schema specification, not an executed migration.",
+      "primary_key_type_rule": "UUID untuk trx_customers, trx_orders, trx_order_items; TEXT untuk trx_products mengikuti Supabase Production.",
+      "product_primary_key_generation": "Pertahankan trigger trg_trx_products_generate_id() pada trx_products.",
+      "product_table_source_of_truth": "Struktur aktual Supabase Production; spesifikasi ini tidak mengusulkan perubahan pada trx_products.",
+      "product_rls": "Pertahankan policy Production trx_products_public_crud (ALL untuk anon dan authenticated) sampai review keamanan terpisah menyetujui perubahan.",
+      "order_item_product_fk_type": "TEXT; harus sama dengan trx_products.id."
     },
     "implementation_notes": [
       "Create an updated_at trigger for each table; DEFAULT now() alone does not update the value on UPDATE.",
@@ -884,7 +923,12 @@
       "RLS policies for customer-owned records must not be enabled until a trusted identity mapping exists. The backend uses service_role and must enforce ownership and authorization.",
       "The service_role bypasses RLS; never expose its key to browser or mobile clients.",
       "A CHECK constraint does not replace NOT NULL. Required columns are explicitly marked nullable=false.",
-      "The application must validate order status transitions and payment status transitions in backend logic."
+      "The application must validate order status transitions and payment status transitions in backend logic.",
+      "trx_products adalah tabel Production yang sudah ada; jangan membuat ulang, mengubah tipe kolom, mengganti ID generator, atau mengubah policy melalui migration pembuatan tabel order.",
+      "trx_products.id bertipe TEXT dan dihasilkan oleh trg_trx_products_generate_id() yang memanggil trx_generate_product_id(); format ID divalidasi dengan regex ^[a-h0-9]{8}$.",
+      "trx_products.price bersifat nullable di Production; jangan mengasumsikan NOT NULL tanpa migration terpisah yang tervalidasi.",
+      "trx_products.additional_image_link adalah JSONB array, bukan TEXT[]; jangan menggantinya dengan additional_image_links.",
+      "trx_order_items.product_id harus TEXT agar kompatibel dengan trx_products.id."
     ]
   }
 }
